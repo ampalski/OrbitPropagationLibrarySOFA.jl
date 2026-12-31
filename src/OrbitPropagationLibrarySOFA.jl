@@ -6,6 +6,7 @@ module OrbitPropagationLibrarySOFA
 
 using FileIO, JLD2
 using StaticArrays
+using LinearAlgebra
 
 export JDate, JulianDate, MJDate
 export jdate_to_mjdate, mjdate_to_jdate
