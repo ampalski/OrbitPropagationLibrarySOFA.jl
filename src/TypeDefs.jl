@@ -1,14 +1,20 @@
-abstract type JulianDate end
+abstract type JulianDate{T<:Real} end
 
-struct JDate <: JulianDate
-    epoch::SVector{2,AbstractFloat}
+struct JDate{T<:Real} <: JulianDate{T}
+    epoch::SVector{2, T}
     system::Symbol
 end
 
-struct MJDate <: JulianDate
-    epoch::SVector{2,AbstractFloat}
+struct MJDate{T<:Real} <: JulianDate{T}
+    epoch::SVector{2, T}
     system::Symbol
 end
+
+JDate(epoch::AbstractVector{T}, system::Symbol) where {T<:Real} = JDate{T}(SVector{2, T}(epoch), system)
+MJDate(epoch::AbstractVector{T}, system::Symbol) where {T<:Real} = MJDate{T}(SVector{2, T}(epoch), system)
+
+Base.eltype(::Type{<:JulianDate{T}}) where {T} = T
+Base.eltype(j::JulianDate) = eltype(typeof(j))
 
 Base.isless(a::JDate, b::JDate) = (a.epoch[1] + a.epoch[2]) < (b.epoch[1] + b.epoch[2])
 Base.isless(a::MJDate, b::MJDate) = (a.epoch[1] + a.epoch[2]) < (b.epoch[1] + b.epoch[2])

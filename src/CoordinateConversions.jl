@@ -37,10 +37,23 @@ vector.
 
 """
 function convert_pos(
-        pos::AbstractVector,
+        pos::AbstractVector{<:Real},
         oldFrame::Symbol,
         newFrame::Symbol,
-        epoch::JulianDate
+        epoch::JulianDate,
+    )
+    if length(pos) != 3
+        error("Position vectors must be of length 3")
+    end
+    usePos = SVector{3}(pos)
+    resPos = convert_pos(usePos, oldFrame, newFrame, epoch)
+    return Vector(resPos)
+end
+function convert_pos(
+        pos::SVector{3, <:Real},
+        oldFrame::Symbol,
+        newFrame::Symbol,
+        epoch::JulianDate,
     )
     if !(oldFrame in validFrames)
         error("Invalid source coordinate frame provided.")
@@ -50,18 +63,10 @@ function convert_pos(
         error("Invalid destination coordinate frame provided.")
     end
     newFrameNum = _num_frame(newFrame)
+    T = promote_type(Float64, eltype(pos), eltype(epoch))
+    usePos = SVector{3, T}(pos)
     if newFrame == oldFrame
-        return pos
-    end
-    if pos isa SVector{3, Float64}
-        svFlag = true
-        usePos = pos[pos_inds]
-    else
-        svFlag = false
-        if length(pos) != 3
-            error("Position vectors must be of length 3")
-        end
-        usePos = SA[pos...]
+        return usePos
     end
 
     if oldFrame == :TEME
@@ -117,11 +122,7 @@ function convert_pos(
         usePos = tod2teme(usePos, epochuse)
     end
 
-    if svFlag
-        return usePos
-    else
-        return [usePos...]
-    end
+    return usePos
 end
 
 """
@@ -145,31 +146,30 @@ vector.
 
 """
 function convert_posvel(
-        pos::AbstractVector,
-        vel::AbstractVector,
+        pos::AbstractVector{<:Real},
+        vel::AbstractVector{<:Real},
         oldFrame::Symbol,
         newFrame::Symbol,
-        epoch::JulianDate
+        epoch::JulianDate,
     )
-
     if length(pos) != 3
         error("Position vectors must be of length 3")
     end
     if length(vel) != 3
         error("Velocity vectors must be of length 3")
     end
-    usePos = SA[pos...]
-    useVel = SA[vel...]
+    usePos = SVector{3}(pos)
+    useVel = SVector{3}(vel)
 
-    (pos, vel) = convert_posvel(usePos, useVel, oldFrame, newFrame, epoch)
-    return ([pos...], [vel...])
+    resPos, resVel = convert_posvel(usePos, useVel, oldFrame, newFrame, epoch)
+    return (Vector(resPos), Vector(resVel))
 end
 function convert_posvel(
-        pos::SVector{3, Float64},
-        vel::SVector{3, Float64},
+        pos::SVector{3, <:Real},
+        vel::SVector{3, <:Real},
         oldFrame::Symbol,
         newFrame::Symbol,
-        epoch::JulianDate
+        epoch::JulianDate,
     )
     if !(oldFrame in validFrames)
         error("Invalid source coordinate frame provided.")
@@ -179,11 +179,12 @@ function convert_posvel(
         error("Invalid destination coordinate frame provided.")
     end
     newFrameNum = _num_frame(newFrame)
+    T = promote_type(Float64, eltype(pos), eltype(vel), eltype(epoch))
+    usePos = SVector{3, T}(pos)
+    useVel = SVector{3, T}(vel)
     if newFrame == oldFrame
-        return (pos, vel)
+        return (usePos, useVel)
     end
-    usePos = pos[pos_inds]
-    useVel = vel[pos_inds]
 
     if oldFrame == :TEME
         epochuse = convert_jd(epoch, :TT)
@@ -271,7 +272,7 @@ vector.
 
 """
 function convert_state(
-        state::AbstractVector,
+        state::AbstractVector{<:Real},
         oldFrame::Symbol,
         newFrame::Symbol,
         epoch::JulianDate,
@@ -280,25 +281,24 @@ function convert_state(
         error("State vectors must be of length 6")
     end
 
-    usePos = state[1:3]
-    useVel = state[4:6]
+    usePos = SVector{3}(state[1], state[2], state[3])
+    useVel = SVector{3}(state[4], state[5], state[6])
 
-    usePos, useVel = convert_posvel(usePos, useVel, oldFrame, newFrame, epoch)
-    return vcat(usePos, useVel)
+    newPos, newVel = convert_posvel(usePos, useVel, oldFrame, newFrame, epoch)
+    return Vector(vcat(newPos, newVel))
 end
 
 function convert_state(
-        state::SVector{6, Float64},
+        state::SVector{6, <:Real},
         oldFrame::Symbol,
         newFrame::Symbol,
         epoch::JulianDate,
     )
-
     usePos = state[pos_inds]
     useVel = state[vel_inds]
 
-    usePos, useVel = convert_posvel(usePos, useVel, oldFrame, newFrame, epoch)
-    return vcat(usePos, useVel)
+    newPos, newVel = convert_posvel(usePos, useVel, oldFrame, newFrame, epoch)
+    return vcat(newPos, newVel)
 end
 
 """
@@ -322,11 +322,11 @@ vector.
 
 """
 function convert_vel(
-        pos::AbstractVector,
-        vel::AbstractVector,
+        pos::AbstractVector{<:Real},
+        vel::AbstractVector{<:Real},
         oldFrame::Symbol,
         newFrame::Symbol,
-        epoch::JulianDate
+        epoch::JulianDate,
     )
     _, newVel = convert_posvel(pos, vel, oldFrame, newFrame, epoch)
     return newVel

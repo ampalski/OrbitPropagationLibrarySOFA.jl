@@ -28,38 +28,46 @@ function datevec2jdate(dateVec::AbstractVector; system::Symbol = :UTC)
     elseif !(system in validSystems)
         error("Invalid time system selection. Valid options are :UTC, :UT1, :TAI, :TT, and :TDB")
     end
-    leapYear =
-        dateVec[2] == 2 &&
-        dateVec[1] % 4 == 0 &&
-        (dateVec[1] % 100 != 0 || dateVec[1] % 400 == 0)
-    if dateVec[3] < 1 || dateVec[3] > (mtab[Int(dateVec[2])] + leapYear)
+    yr_i = trunc(Int, dateVec[1])
+    mon = trunc(Int, dateVec[2])
+    if floor(dateVec[2]) != ceil(dateVec[2])
+        error("Month field must be an integer")
+    end
+    is_leap =
+        mon == 2 &&
+        yr_i % 4 == 0 &&
+        (yr_i % 100 != 0 || yr_i % 400 == 0)
+    if dateVec[3] < 1 || dateVec[3] > (mtab[mon] + is_leap)
         error("Day field out of bounds")
     end
 
+    T = promote_type(Float64, eltype(dateVec))
     my = trunc((dateVec[2] - 14) / 12)
     ypmy = dateVec[1] + my
-    mjd =
+    mjd = convert(
+        T,
         trunc(1461 * (ypmy + 4800) / 4) + trunc(367 * (dateVec[2] - 2 - 12 * my) / 12) -
-        trunc(3 * ((ypmy + 4900) / 100) / 4) + dateVec[3] - 2432076
+            trunc(3 * ((ypmy + 4900) / 100) / 4) + dateVec[3] - 2432076,
+    )
     jd = mjd + JM0
 
     # Handle UTC values
-    DAYSEC = 86400.0
-    seclim = 60.0
+    DAYSEC = convert(T, 86400.0)
+    seclim = convert(T, 60.0)
     if system == :UTC
-        m = MJDate(SA[mjd, 0.0], :UTC)
+        m = MJDate(SA[mjd, zero(T)], :UTC)
         dat0 = dat(m)
-        m = MJDate(SA[mjd, 0.5], :UTC)
+        m = MJDate(SA[mjd, convert(T, 0.5)], :UTC)
         dat12 = dat(m)
-        m = MJDate(SA[mjd + 1, 0.0], :UTC)
+        m = MJDate(SA[mjd + one(T), zero(T)], :UTC)
         dat24 = dat(m)
         dleap = dat24 - (2.0 * dat12 - dat0)
         DAYSEC += dleap
-        if dateVec[4] == 23 && dateVec[5] == 59
+        if trunc(Int, dateVec[4]) == 23 && trunc(Int, dateVec[5]) == 59
             seclim += dleap
         end
     end
-    frac = (60.0 * (60 * dateVec[4] + dateVec[5]) + dateVec[6]) / DAYSEC
+    frac = convert(T, (60.0 * (60 * dateVec[4] + dateVec[5]) + dateVec[6]) / DAYSEC)
 
     # frac = dateVec[4] / 24.0 + dateVec[5] / 1440.0 + dateVec[6] / 86400.0
     return (JDate(SA[jd, frac], system), MJDate(SA[mjd, frac], system))
@@ -127,10 +135,10 @@ function jdate2datevec(JD::JulianDate)
     jd += trunc(d)
 
     # Kahan summation for f1+f2+.5 (Klein 2006)
-    s = 0.5
-    cs = 0.0
-    v = [f1, f2]
-    for vi in v
+    T = promote_type(Float64, typeof(f1), typeof(f2))
+    s = convert(T, 0.5)
+    cs = zero(T)
+    for vi in (f1, f2)
         t = s + vi
         cs += abs(s) >= abs(vi) ? (s - t) + vi : (vi - t) + s
         s = t
@@ -153,20 +161,21 @@ function jdate2datevec(JD::JulianDate)
     end
 
     # Deal with f that is 1.0 or more when rounded to double
-    if f - 1 >= eps(Float64) / 4.0
+    tol = eps(typeof(f))
+    if f - 1 >= tol / 4.0
         t = s - 1.0
         cs += (s - t) - 1.0
         s = t
         f = s + cs
-        if -eps(Float64) / 2.0 < f
+        if -tol / 2.0 < f
             jd += 1
-            f = max(f, 0.0)
+            f = max(f, zero(f))
         end
     end
 
     leap = false
     if JD.system == :UTC
-        temp = [yr, month, day, 0.0, 0.0, 0]
+        temp = SA[yr, month, day, 0.0, 0.0, 0.0]
         _, m = datevec2jdate(temp, system = :UTC)
         dat0 = dat(m)
         m = MJDate(SA[m.epoch[1], 0.5], m.system)
@@ -203,7 +212,14 @@ function jdate2datevec(JD::JulianDate)
             return fixdatevec(yr, month, day, hr, min, sec)
         end
     end
-    return SA[yr, month, day, hr, min, sec]
+    return SA[
+        convert(T, yr),
+        convert(T, month),
+        convert(T, day),
+        convert(T, hr),
+        convert(T, min),
+        convert(T, sec),
+    ]
 end
 # This is the SOFA version, which currently gives incorrect day values.
 #function JDate2dateVec(JD::Vector{Float64}; type::Symbol=:JD)
@@ -292,9 +308,16 @@ For example, [2024., 5, 32, 0, 0, 0] will be adjusted to [2024., 6, 1, 0, 0, 0]
 Currently accounts for leap years but not leap seconds. May still have issues
 if required to cross multiple leap years.
 """
-fixdatevec(dateVec::Vector{Float64}) = fixdatevec(dateVec...)
+function fixdatevec(dateVec::AbstractVector{<:Real})
+    if length(dateVec) != 6
+        error("Date vectors must be of length 6")
+    end
+    return fixdatevec(
+        dateVec[1], dateVec[2], dateVec[3], dateVec[4], dateVec[5], dateVec[6]
+    )
+end
 
-fixdatevec(dateVec::SVector{6, Float64}) = fixdatevec(dateVec...)
+fixdatevec(dateVec::SVector{6, <:Real}) = fixdatevec(dateVec...)
 
 """
     newDateVec = fixdatevec(dateVec)
@@ -307,36 +330,45 @@ Currently accounts for leap years but not leap seconds. May still have issues
 if required to cross multiple leap years.
 """
 function fixdatevec(yr::Real, mon::Real, day::Real, hr::Real, min::Real, sec::Real)
+    T = promote_type(
+        Float64, typeof(yr), typeof(mon), typeof(day), typeof(hr), typeof(min), typeof(sec)
+    )
+    yr_ = convert(T, yr)
+    mon_ = convert(T, mon)
+    day_ = convert(T, day)
+    hr_ = convert(T, hr)
+    min_ = convert(T, min)
+    sec_ = convert(T, sec)
 
-    if sec >= 60 || sec < 0
-        temp = floor(sec / 60.0)
-        min += temp
-        sec -= temp * 60.0
+    if sec_ >= 60 || sec_ < 0
+        temp = floor(sec_ / 60.0)
+        min_ += temp
+        sec_ -= temp * 60.0
     end
-    if min >= 60 || min < 0
-        temp = floor(min / 60.0)
-        hr += temp
-        min -= temp * 60.0
+    if min_ >= 60 || min_ < 0
+        temp = floor(min_ / 60.0)
+        hr_ += temp
+        min_ -= temp * 60.0
     end
-    if hr >= 24 || hr < 0
-        temp = floor(hr / 24.0)
-        day += temp
-        hr -= temp * 24.0
-    end
-
-    if mon > 12 || mon < 1
-        temp = floor(mon / 12)
-        yr += temp
-        mon -= temp * 12.0
+    if hr_ >= 24 || hr_ < 0
+        temp = floor(hr_ / 24.0)
+        day_ += temp
+        hr_ -= temp * 24.0
     end
 
-    isLeapYear = leapYear(yr)
+    if mon_ > 12 || mon_ < 1
+        temp = floor(mon_ / 12)
+        yr_ += temp
+        mon_ -= temp * 12.0
+    end
+
+    isLeapYear = leapYear(trunc(Int, yr_))
     mt = isLeapYear ? cum_mtab_leap : cum_mtab
-    dayOfYear = mt[Int(mon)] + day
+    dayOfYear = mt[trunc(Int, mon_)] + day_
 
     while dayOfYear < 1
-        yr -= 1
-        isLeapYear = leapYear(yr)
+        yr_ -= one(T)
+        isLeapYear = leapYear(trunc(Int, yr_))
         if isLeapYear
             dayOfYear += 366.0
         else
@@ -345,8 +377,8 @@ function fixdatevec(yr::Real, mon::Real, day::Real, hr::Real, min::Real, sec::Re
     end
     days = isLeapYear ? 366.0 : 365.0
     while dayOfYear > days
-        yr += 1
-        isLeapYear = leapYear(yr)
+        yr_ += one(T)
+        isLeapYear = leapYear(trunc(Int, yr_))
         if isLeapYear
             dayOfYear -= days
         else
@@ -356,9 +388,9 @@ function fixdatevec(yr::Real, mon::Real, day::Real, hr::Real, min::Real, sec::Re
     end
 
     mt = isLeapYear ? cum_mtab_leap : cum_mtab
-    mon = findlast(dayOfYear .> mt)
-    day = dayOfYear - mt[mon]
-    return SA[yr, mon, day, hr, min, sec]
+    mon_idx = something(findlast(dayOfYear .> mt))
+    day_ = dayOfYear - mt[mon_idx]
+    return SA[yr_, convert(T, mon_idx), day_, hr_, min_, sec_]
 end
 
 """
@@ -453,10 +485,12 @@ function _utc2tai(JD::JulianDate)
     end
     # Get ΔAT at 0h
     dv = jdate2datevec(JD)
-    dat0 = dat_datevec(vcat(dv[1:3], zeros(3)))
+    T = eltype(dv)
+    z0 = zero(T)
+    dat0 = dat_datevec(SA[dv[1], dv[2], dv[3], z0, z0, z0])
 
     # Get ΔAT at 12h
-    dat12 = dat_datevec(vcat(dv[1:3], [12.0, 0, 0]))
+    dat12 = dat_datevec(SA[dv[1], dv[2], dv[3], convert(T, 12.0), z0, z0])
 
     # Get ΔAT at 0h tomorrow to detect jumps
     dat24 = dat_datevec(fixdatevec(dv[1], dv[2], dv[3] + 1, 0.0, 0.0, 0.0))
@@ -473,7 +507,7 @@ function _utc2tai(JD::JulianDate)
     fd *= (86400 + dlod) / 86400
 
     # Today's calendar date to 2-part JD
-    j, m = datevec2jdate(vcat(dv[1:3], zeros(3)))
+    j, m = datevec2jdate(SA[dv[1], dv[2], dv[3], z0, z0, z0])
     z = JD isa JDate ? j.epoch : m.epoch
 
     # Assemble the TAI result
@@ -540,8 +574,9 @@ function _ut12utc(JD::JulianDate)
     u1 = JD.epoch[1]
     u2 = JD.epoch[2]
 
-    duts = dut1(JD)
-    dats1 = 0.0
+    T = promote_type(Float64, typeof(u1), typeof(u2))
+    duts = convert(T, dut1(JD))
+    dats1 = zero(T)
     d1 = u1
     m = JD isa JDate ? u1 + u2 - JM0 : u1 + u2
     if minimum(abs.(m .- changes[:, 1])) > 3
@@ -559,7 +594,9 @@ function _ut12utc(JD::JulianDate)
         checkJD = JD isa JDate ? JDate(SA[d1, d2], JD.system) : MJDate(SA[d1, d2], JD.system)
 
         dateVec = jdate2datevec(checkJD)
-        dats2 = dat_datevec(vcat(dateVec[1:3], zeros(3)))
+        z0 = zero(T)
+        dv0 = SA[dateVec[1], dateVec[2], dateVec[3], z0, z0, z0]
+        dats2 = dat_datevec(dv0)
         if i == -1
             dats1 = dats2
         end
@@ -571,7 +608,7 @@ function _ut12utc(JD::JulianDate)
             end
 
             # UT1 for the start of the UTC day that ends in a leap
-            j, m = datevec2jdate(vcat(dateVec[1:3], zeros(3)))
+            j, m = datevec2jdate(dv0)
             if JD isa MJDate
                 d1 = m.epoch[1]
                 d2 = m.epoch[2]
@@ -849,7 +886,7 @@ available as a single number by adding the two components of the vector.
 Derived from SOFA's `eqeq94`
 """
 function eqeq94(JD::JulianDate)
-    useJD = JD isa JDate ? JD : jdate_to_mjdate(JD)
+    useJD = JD isa JDate ? JD : mjdate_to_jdate(JD)
     om = _lunarlan(useJD)
     dψ, _ = nutationterms(useJD)
     eps0 = obl(useJD; model = 80)

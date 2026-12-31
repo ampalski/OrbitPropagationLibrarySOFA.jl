@@ -1,46 +1,40 @@
-function wrapto2pi(input::Float64)
+function wrapto2pi(input::Real)
     return rem2pi(input, RoundDown)
 end
 
-function wraptopi(input::Float64)
+function wraptopi(input::Real)
     return rem2pi(input, RoundNearest)
 end
 
-function R1(theta::Float64)
-    R = zeros(3, 3)
-    R[1, 1] = 1.0
-    ct = cos(theta)
-    st = sin(theta)
-    R[2, 2] = ct
-    R[3, 3] = ct
-    R[2, 3] = st
-    R[3, 2] = -st
-
-    return SMatrix{3, 3, Float64}(R)
+function R1(theta::Real)
+    st, ct = sincos(theta)
+    z = zero(ct)
+    o = one(ct)
+    return @SMatrix [
+        o   z   z;
+        z  ct  st;
+        z -st  ct
+    ]
 end
 
-function R2(theta::Float64)
-    R = zeros(3, 3)
-    R[2, 2] = 1.0
-    ct = cos(theta)
-    st = sin(theta)
-    R[1, 1] = ct
-    R[3, 3] = ct
-    R[3, 1] = st
-    R[1, 3] = -st
-
-    return SMatrix{3, 3, Float64}(R)
+function R2(theta::Real)
+    st, ct = sincos(theta)
+    z = zero(ct)
+    o = one(ct)
+    return @SMatrix [
+        ct  z -st;
+         z  o   z;
+        st  z  ct
+    ]
 end
 
-function R3(theta::Float64)
-    R = zeros(3, 3)
-    R[3, 3] = 1.0
-    ct = cos(theta)
-    st = sin(theta)
-    R[2, 2] = ct
-    R[1, 1] = ct
-    R[1, 2] = st
-    R[2, 1] = -st
-
-    return SMatrix{3, 3, Float64}(R)
+function R3(theta::Real)
+    st, ct = sincos(theta)
+    z = zero(ct)
+    o = one(ct)
+    return @SMatrix [
+         ct  st  z;
+        -st  ct  z;
+          z   z  o
+    ]
 end
