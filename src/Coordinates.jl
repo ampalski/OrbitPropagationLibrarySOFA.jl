@@ -151,8 +151,8 @@ function nutationterms(
     om = _lunarlan(useJD)
 
     # Nutation series
-    dp = 0.0
-    de = 0.0
+    dp = zero(t)
+    de = zero(t)
 
     for ii in numTerms:-1:1
         arg = nutTerms[ii, 1] * el +
@@ -229,7 +229,7 @@ Derived from Vallado's description of the IAU-76 reduction.
 """
 function itrf2pef76_matrix(JD::JulianDate)
     useJD = JD isa MJDate ? JD : jdate_to_mjdate(JD)
-    date = Int(floor(useJD.epoch[1] + useJD.epoch[2]))
+    date = floor(Int, useJD.epoch[1] + useJD.epoch[2])
     if date > maxEOP
         @info "The requested date is beyond the date range of loaded EOP values. Continuing with the EOP values at the last loaded date."
         date = maxEOP
@@ -237,32 +237,15 @@ function itrf2pef76_matrix(JD::JulianDate)
 
     xp = EOP[date].xp * AS2R
     yp = EOP[date].yp * AS2R
-    cx = cos(xp)
-    sx = sin(xp)
-    cy = cos(yp)
-    sy = sin(yp)
-    W = zeros(3, 3)
-    W[1, 1] = cx
-    W[1, 3] = -sx
+    sx, cx = sincos(xp)
+    sy, cy = sincos(yp)
+    z = zero(cx)
 
-    W[2, 1] = sx * sy
-    W[2, 2] = cy
-    W[2, 3] = cx * sy
-
-    W[3, 1] = sx * cy
-    W[3, 2] = -sy
-    W[3, 3] = cx * cy
-
-    # W[1, 1] = 1.0 # approximation version
-    # W[2, 2] = 1.0
-    # W[3, 3] = 1.0
-    #
-    # W[1, 3] = -xp
-    # W[2, 3] = yp
-    # W[3, 1] = xp
-    # W[3, 2] = -yp
-
-    return SMatrix{3, 3, Float64}(W)
+    return @SMatrix [
+        cx       z       -sx;
+        sx * sy  cy  cx * sy;
+        sx * cy -sy  cx * cy
+    ]
 end
 
 """
@@ -279,7 +262,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from Vallado's description of the IAU-76 reduction.
 """
-function itrf2pef76(vec::SVector{3, Float64}, JD::JulianDate)
+function itrf2pef76(vec::SVector{3, <:Real}, JD::JulianDate)
     W = itrf2pef76_matrix(JD)
     return W * vec
 end
@@ -298,7 +281,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from Vallado's description of the IAU-76 reduction.
 """
-function pef2itrf76(vec::SVector{3, Float64}, JD::JulianDate)
+function pef2itrf76(vec::SVector{3, <:Real}, JD::JulianDate)
     W = itrf2pef76_matrix(JD)
     return W' * vec
 end
@@ -337,7 +320,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from Vallado's description of the IAU-76 reduction.
 """
-function pef2tod76(vec::SVector{3, Float64}, JD::JulianDate)
+function pef2tod76(vec::SVector{3, <:Real}, JD::JulianDate)
     R = pef2tod76_matrix(JD)
     return R * vec
 end
@@ -356,7 +339,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from Vallado's description of the IAU-76 reduction.
 """
-function tod2pef76(vec::SVector{3, Float64}, JD::JulianDate)
+function tod2pef76(vec::SVector{3, <:Real}, JD::JulianDate)
     R = pef2tod76_matrix(JD)
     return R' * vec
 end
@@ -378,13 +361,13 @@ available as a single number by adding the two components of the vector.
 Derived from Vallado's description of the IAU-76 reduction.
 """
 function pef2tod76_vel(
-        vel::SVector{3, Float64},
-        pos::SVector{3, Float64},
+        vel::SVector{3, <:Real},
+        pos::SVector{3, <:Real},
         JD::JulianDate,
     )
     R = pef2tod76_matrix(JD)
     useJD = JD isa MJDate ? JD : jdate_to_mjdate(JD)
-    date = Int(floor(useJD.epoch[1] + useJD.epoch[2]))
+    date = floor(Int, useJD.epoch[1] + useJD.epoch[2])
     if date > maxEOP
         @info "The requested date is beyond the date range of loaded EOP values. Continuing with the EOP values at the last loaded date."
         date = maxEOP
@@ -392,7 +375,7 @@ function pef2tod76_vel(
 
     LOD = EOP[date].LOD
 
-    omega = SA[0, 0, 7.292115146706979e-5 * (1 - LOD / 86400)]
+    omega = SA[0.0, 0.0, 7.292115146706979e-5 * (1 - LOD / 86400)]
     return (R * (vel + cross(omega, pos)))
 end
 
@@ -414,13 +397,13 @@ available as a single number by adding the two components of the vector.
 Derived from Vallado's description of the IAU-76 reduction.
 """
 function tod2pef76_vel(
-        vec::SVector{3, Float64},
-        pos::SVector{3, Float64},
+        vec::SVector{3, <:Real},
+        pos::SVector{3, <:Real},
         JD::JulianDate,
     )
     R = pef2tod76_matrix(JD)
     useJD = JD isa MJDate ? JD : jdate_to_mjdate(JD)
-    date = Int(floor(useJD.epoch[1] + useJD.epoch[2]))
+    date = floor(Int, useJD.epoch[1] + useJD.epoch[2])
     if date > maxEOP
         @info "The requested date is beyond the date range of loaded EOP values. Continuing with the EOP values at the last loaded date."
         date = maxEOP
@@ -428,7 +411,7 @@ function tod2pef76_vel(
 
     LOD = EOP[date].LOD
 
-    omega = SA[0, 0, 7.292115146706979e-5 * (1 - LOD / 86400)]
+    omega = SA[0.0, 0.0, 7.292115146706979e-5 * (1 - LOD / 86400)]
 
     return (R' * vec - cross(omega, pos))
 end
@@ -468,7 +451,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from SOFA's `nutm80` and Vallado's description of the IAU-76 reduction.
 """
-function tod2mod76(vec::SVector{3, Float64}, JD::JulianDate)
+function tod2mod76(vec::SVector{3, <:Real}, JD::JulianDate)
     N = tod2mod76_matrix(JD)
     return N * vec
 end
@@ -487,7 +470,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from SOFA's `nutm80` and Vallado's description of the IAU-76 reduction.
 """
-function mod2tod76(vec::SVector{3, Float64}, JD::JulianDate)
+function mod2tod76(vec::SVector{3, <:Real}, JD::JulianDate)
     N = tod2mod76_matrix(JD)
     return N' * vec
 end
@@ -526,7 +509,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from SOFA's `pmat76` and Vallado's description of the IAU-76 reduction.
 """
-function mod2j200076(vec::SVector{3, Float64}, JD::JulianDate)
+function mod2j200076(vec::SVector{3, <:Real}, JD::JulianDate)
     P = mod2j200076_matrix(JD)
     return P * vec
 end
@@ -545,7 +528,7 @@ available as a single number by adding the two components of the vector.
 
 Derived from SOFA's `pmat76` and Vallado's description of the IAU-76 reduction.
 """
-function j20002mod76(vec::SVector{3, Float64}, JD::JulianDate)
+function j20002mod76(vec::SVector{3, <:Real}, JD::JulianDate)
     P = mod2j200076_matrix(JD)
     return P' * vec
 end
@@ -588,7 +571,7 @@ Derived from Vallado's description of the TEME frame. Note that TEME is not
 fully defined publicly, and may carry some errors due to the ambiguous nature 
 of its definition.
 """
-function teme2tod(vec::SVector{3, Float64}, JD::JulianDate)
+function teme2tod(vec::SVector{3, <:Real}, JD::JulianDate)
     T = teme2tod_matrix(JD)
     return T * vec
 end
@@ -609,7 +592,7 @@ Derived from Vallado's description of the TEME frame. Note that TEME is not
 fully defined publicly, and may carry some errors due to the ambiguous nature 
 of its definition.
 """
-function tod2teme(vec::SVector{3, Float64}, JD::JulianDate)
+function tod2teme(vec::SVector{3, <:Real}, JD::JulianDate)
     T = teme2tod_matrix(JD)
     return T' * vec
 end

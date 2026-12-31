@@ -9,6 +9,7 @@ const tests = [
     "Timing/gmst",
     "Coordinates/rotations",
     "Extras/aqua",
+    "Extras/forwarddiff",
 ]
 @testset "OrbitPropagationLibrarySOFA.jl" begin
     @testset "Test $t" for t in tests

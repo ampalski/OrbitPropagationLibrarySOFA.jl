@@ -3,7 +3,7 @@
 # provided by and/or endorsed by SOFA.
 
 # add to this from sofam.h as needed
-EOP = load("$(dirname(@__DIR__))/data/EOP.jld2")["EOP"]
+const EOP = load("$(dirname(@__DIR__))/data/EOP.jld2")["EOP"]
 const maxEOP = 61216
 
 const WGS84 = 1
@@ -199,8 +199,8 @@ const cum_mtab = SA[0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365]
 const cum_mtab_leap = SA[0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335, 366]
 
 
-pos_inds = SA[1, 2, 3]
-vel_inds = SA[4, 5, 6]
+const pos_inds = SA[1, 2, 3]
+const vel_inds = SA[4, 5, 6]
 
 """
     DAT = dat(MJD::MJDate)
@@ -217,6 +217,7 @@ Requires an update with every new leap second.
 Derived from SOFA's `iauDat`
 """
 function dat(MJD::MJDate)
+    T = promote_type(Float64, eltype(MJD))
     MJDbase = floor(sum(MJD.epoch))
 
     # if pre-UTC year, error out
@@ -230,7 +231,7 @@ function dat(MJD::MJDate)
         error("Underflow, no data available")
     end
 
-    DAT = changes[index, 2]
+    DAT = convert(T, changes[index, 2])
 
     #if pre-1972, adjust for drift
     if MJDbase < 41317
@@ -269,9 +270,9 @@ manner, which is designed to preserve time resolution. The full Julian Date is
 available as a single number by adding the two components of the vector.
 """
 function dut1(JD::JulianDate)
-    useJD = JD isa MJDate ? copy(JD.epoch) : SA[JD.epoch[1] - JM0, JD.epoch[2]]
+    useJD = JD isa MJDate ? JD.epoch : SA[JD.epoch[1] - JM0, JD.epoch[2]]
 
-    date = Int(floor(useJD[1] + useJD[2]))
+    date = floor(Int, useJD[1] + useJD[2])
     if date > maxEOP
         @info "The requested date is beyond the date range of loaded EOP values. Continuing with the EOP values at the last loaded date."
         date = maxEOP
